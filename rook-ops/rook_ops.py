@@ -24,7 +24,7 @@ DEFAULT_DB = ROOT / "data" / "rook-ops.sqlite3"
 STATUSES = {"todo", "in_progress", "blocked", "approval", "done"}
 PRIORITIES = {"high", "medium", "low"}
 CIRCUIT_BREAKER = 3
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class ValidationError(Exception):
@@ -80,7 +80,8 @@ class Store:
                   id TEXT PRIMARY KEY, title TEXT NOT NULL, objective TEXT NOT NULL DEFAULT '',
                   owner TEXT NOT NULL, priority TEXT NOT NULL, status TEXT NOT NULL,
                   blocker TEXT NOT NULL DEFAULT '', hypothesis TEXT NOT NULL DEFAULT '',
-                  strategy TEXT NOT NULL DEFAULT '', next_action TEXT NOT NULL,
+                  strategy TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+                  next_action TEXT NOT NULL,
                   approval_required INTEGER NOT NULL DEFAULT 0,
                   approval_detail TEXT NOT NULL DEFAULT '',
                   definition_of_done TEXT NOT NULL DEFAULT '',
@@ -110,6 +111,10 @@ class Store:
                 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
                 CREATE INDEX IF NOT EXISTS idx_events_task ON events(task_id, id DESC);
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(tasks)")}
+            if "notes" not in columns:
+                db.execute("ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+            db.execute("UPDATE schema_meta SET version=?", (SCHEMA_VERSION,))
             db.commit()
 
     def _event(self, db, task_id, kind, actor, payload):
@@ -157,7 +162,7 @@ class Store:
         merged = self._validate(data)
         timestamp = now()
         fields = ["id", "title", "objective", "owner", "priority", "status", "blocker", "hypothesis",
-                  "strategy", "next_action", "approval_required", "approval_detail", "definition_of_done",
+                  "strategy", "notes", "next_action", "approval_required", "approval_detail", "definition_of_done",
                   "verification", "outcome"]
         values = [merged.get(f, "") for f in fields]
         values[fields.index("approval_required")] = int(bool(merged.get("approval_required") or merged["status"] == "approval"))
@@ -200,7 +205,7 @@ class Store:
                 merged["circuit_open"] = False
                 merged["failed_attempts"] = 0
             editable = ["title", "objective", "owner", "priority", "status", "blocker", "hypothesis", "strategy",
-                        "next_action", "approval_required", "approval_detail", "definition_of_done", "verification", "outcome"]
+                        "notes", "next_action", "approval_required", "approval_detail", "definition_of_done", "verification", "outcome"]
             assignments, values, changed = [], [], {}
             for field in editable:
                 value = int(bool(merged.get(field))) if field == "approval_required" else merged.get(field, "")

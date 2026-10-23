@@ -14,6 +14,20 @@ python3 rook_ops.py serve
 
 Open `http://127.0.0.1:8787`. Data is stored at `data/rook-ops.sqlite3` by default and is excluded from git. SQLite WAL mode and transactional writes allow the dashboard and agents to update the same live state safely.
 
+On `head`, install the tracked user service and keep the application bound to loopback:
+
+```bash
+ln -s "$PWD/deploy/rook-ops.service" ~/.config/systemd/user/rook-ops.service
+systemctl --user daemon-reload
+systemctl --user enable --now rook-ops.service
+```
+
+Tailnet browser access can proxy the loopback service without opening a public listener:
+
+```bash
+tailscale serve --bg --https 8787 http://127.0.0.1:8787
+```
+
 Safe defaults bind only to loopback. If exposing the service on another interface, set a long `ROOK_OPS_TOKEN`, protect the endpoint with TLS/reverse proxy, and pass `Authorization: Bearer …`. `/api/health` intentionally remains unauthenticated.
 
 ## Agent CLI

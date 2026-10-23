@@ -21,9 +21,10 @@ class StoreTests(unittest.TestCase):
         data.update(extra); return self.store.create_task(data)
 
     def test_persists_and_tracks_events(self):
-        self.make(cost="1.25", credits_used="2.5")
+        self.make(cost="1.25", credits_used="2.5", notes="Shared operational note")
         reopened = Store(self.store.path)
         self.assertEqual(reopened.get_task("T-1")["cost_micros"], 1_250_000)
+        self.assertEqual(reopened.get_task("T-1")["notes"], "Shared operational note")
         self.assertEqual(reopened.events()[0]["type"], "task.created")
 
     def test_blocked_requires_blocker(self):

@@ -13,6 +13,7 @@
     "blocker": {"type": "string"},
     "hypothesis": {"type": "string"},
     "strategy": {"type": "string"},
+    "notes": {"type": "string"},
     "next_action": {"type": "string", "minLength": 1},
     "approval_required": {"type": "boolean"},
     "approval_detail": {"type": "string"},

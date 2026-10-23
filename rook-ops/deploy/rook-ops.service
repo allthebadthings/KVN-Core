@@ -1,0 +1,20 @@
+[Unit]
+Description=Rook Ops shared dashboard and state API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/dev/KVN-Core/rook-ops
+Environment=ROOK_OPS_HOST=127.0.0.1
+Environment=ROOK_OPS_PORT=8787
+Environment=ROOK_OPS_DB=%h/dev/KVN-Core/rook-ops/data/rook-ops.sqlite3
+ExecStart=/usr/bin/python3 %h/dev/KVN-Core/rook-ops/rook_ops.py serve
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=default.target
