@@ -57,5 +57,25 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(task["cost_micros"], 123456); self.assertEqual(task["credits_used_micros"], 1000001)
         self.assertEqual(money_to_micros("0.000001"), 1)
 
+    def test_liaison_lifecycle_and_approval_visibility(self):
+        queued = self.store.upsert_liaison({
+            "id": "LIAISON-1", "session_key": "agent:main:chatgpt-liaison",
+            "status": "queued", "request_text": "Run the proof",
+            "request_summary": "Run the proof", "approval_required": True,
+            "approval_summary": "Kevin must approve the live switch",
+        })
+        self.assertEqual(queued["status"], "queued")
+        running = self.store.upsert_liaison({"id": "LIAISON-1", "status": "running"})
+        self.assertIsNotNone(running["started_at"])
+        done = self.store.upsert_liaison({
+            "id": "LIAISON-1", "status": "completed",
+            "response_text": "Proof passed", "response_summary": "Proof passed",
+        })
+        self.assertTrue(done["approval_required"])
+        self.assertIsNotNone(done["completed_at"])
+        self.assertEqual(self.store.list_liaison()[0]["response_text"], "Proof passed")
+        with self.assertRaises(ConflictError):
+            self.store.upsert_liaison({"id": "LIAISON-1", "status": "running"})
+
 
 if __name__ == "__main__": unittest.main()

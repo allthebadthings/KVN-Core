@@ -45,6 +45,12 @@ python3 rook_ops.py events --task-id ROOK-001
 
 Set `ROOK_OPS_URL`, `ROOK_OPS_TOKEN`, and a distinct `ROOK_OPS_ACTOR` for each agent. JSON API routes are `GET/POST /api/tasks`, `GET/PATCH /api/tasks/:id`, `POST /api/tasks/:id/attempts`, and `GET /api/events`.
 
+## ChatGPT ↔ Rook liaison visibility
+
+Open the **ChatGPT ↔ Rook liaison** tab (or `/#liaison`) to inspect the MCP liaison audit trail. Each `requests_submit` call is written before execution and then updated through `queued`, `running`, and `completed` or `blocked`. The view includes the sanitized request, sanitized Rook result, lifecycle timestamps, target session, concise summaries, and an explicit Kevin-decision panel when the caller supplies `kevin_decision`.
+
+The bridge writes through `POST /api/liaison` and `PATCH /api/liaison/:id`; the dashboard reads `GET /api/liaison`. Initial audit-log failure prevents the request from running invisibly. Common credential forms are redacted at the bridge before persistence.
+
 ## Enforced workflow
 
 1. Rook creates or updates the task with objective, owner, definition of done, strategy, and next action.

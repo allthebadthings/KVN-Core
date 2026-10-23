@@ -1,0 +1,33 @@
+.view-tabs { display: flex; gap: 8px; margin-bottom: 22px; border-bottom: 1px solid #d8d4ca; }
+.tab { border-radius: 10px 10px 0 0; background: transparent; color: #5f5a52; border: 1px solid transparent; border-bottom: 0; }
+.tab.active { background: #fffdf8; color: #171717; border-color: #d8d4ca; }
+.liaison-head { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; margin-bottom: 18px; }
+.liaison-head h2 { margin: 0; }
+.liaison-head p { margin: 5px 0; color: #6f6a60; }
+.liaison-log { display: grid; gap: 14px; max-width: 980px; }
+.liaison-entry { background: #fff; border: 1px solid #d8d4ca; border-left: 5px solid #817b70; border-radius: 13px; padding: 18px; }
+.liaison-entry.running { border-left-color: #3d6fa6; }
+.liaison-entry.completed { border-left-color: #3e7b55; }
+.liaison-entry.blocked { border-left-color: #a63f30; }
+.liaison-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: #777168; font-size: 12px; }
+.liaison-meta code { margin-left: auto; }
+.status-pill { border-radius: 999px; padding: 3px 8px; text-transform: uppercase; font-weight: 750; letter-spacing: .06em; background: #e5e1d8; }
+.status-pill.running { background: #dce9f5; color: #28557d; }
+.status-pill.completed { background: #dcecdf; color: #275f3c; }
+.status-pill.blocked { background: #f5ddd8; color: #8b2e22; }
+.liaison-entry h3 { margin: 14px 0 10px; }
+.liaison-entry details { border-top: 1px solid #eeeae2; padding-top: 10px; margin-top: 10px; }
+.liaison-entry summary { cursor: pointer; font-weight: 700; }
+.liaison-entry details p { white-space: pre-wrap; overflow-wrap: anywhere; color: #514d46; }
+.liaison-entry dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 16px 0 0; }
+.liaison-entry dl div { background: #f8f6f0; border-radius: 8px; padding: 8px; }
+.liaison-entry dt { font-size: 11px; text-transform: uppercase; color: #777168; }
+.liaison-entry dd { margin: 3px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+.kevin-decision { margin-top: 12px; padding: 12px; border-radius: 9px; background: #eee3c7; color: #5f4a18; }
+.kevin-decision p { margin: 4px 0 0; }
+.empty { color: #777168; }
+@media (max-width: 700px) {
+  .liaison-entry dl { grid-template-columns: 1fr 1fr; }
+  .liaison-meta code { width: 100%; margin-left: 0; }
+  .liaison-head { flex-direction: column; }
+}

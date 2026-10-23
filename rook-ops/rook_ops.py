@@ -24,7 +24,8 @@ DEFAULT_DB = ROOT / "data" / "rook-ops.sqlite3"
 STATUSES = {"todo", "in_progress", "blocked", "approval", "done"}
 PRIORITIES = {"high", "medium", "low"}
 CIRCUIT_BREAKER = 3
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+LIAISON_STATUSES = {"queued", "running", "completed", "blocked"}
 
 
 class ValidationError(Exception):
@@ -110,12 +111,96 @@ class Store:
                 );
                 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
                 CREATE INDEX IF NOT EXISTS idx_events_task ON events(task_id, id DESC);
+                CREATE TABLE IF NOT EXISTS liaison_runs(
+                  id TEXT PRIMARY KEY,
+                  session_key TEXT NOT NULL,
+                  status TEXT NOT NULL,
+                  request_text TEXT NOT NULL,
+                  request_summary TEXT NOT NULL,
+                  response_text TEXT NOT NULL DEFAULT '',
+                  response_summary TEXT NOT NULL DEFAULT '',
+                  approval_required INTEGER NOT NULL DEFAULT 0,
+                  approval_summary TEXT NOT NULL DEFAULT '',
+                  queued_at TEXT NOT NULL,
+                  started_at TEXT,
+                  completed_at TEXT,
+                  updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_liaison_runs_updated ON liaison_runs(updated_at DESC);
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(tasks)")}
             if "notes" not in columns:
                 db.execute("ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
             db.execute("UPDATE schema_meta SET version=?", (SCHEMA_VERSION,))
             db.commit()
+
+    def upsert_liaison(self, data):
+        run_id = str(data.get("id", "")).strip()
+        status = str(data.get("status", "")).strip()
+        if not run_id:
+            raise ValidationError("liaison id is required")
+        if status not in LIAISON_STATUSES:
+            raise ValidationError("invalid liaison status")
+        timestamp = now()
+        with self._lock, closing(self.connect()) as db:
+            old = rowdict(db.execute("SELECT * FROM liaison_runs WHERE id=?", (run_id,)).fetchone())
+            if not old:
+                if status != "queued":
+                    raise ValidationError("new liaison run must start queued")
+                session_key = str(data.get("session_key", "")).strip()
+                request_text = str(data.get("request_text", "")).strip()
+                if not session_key or not request_text:
+                    raise ValidationError("session_key and request_text are required")
+                db.execute("""INSERT INTO liaison_runs(
+                    id,session_key,status,request_text,request_summary,response_text,response_summary,
+                    approval_required,approval_summary,queued_at,started_at,completed_at,updated_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+                    run_id, session_key, status, request_text,
+                    str(data.get("request_summary", "")).strip() or request_text[:240],
+                    "", "", int(bool(data.get("approval_required"))),
+                    str(data.get("approval_summary", "")).strip(), timestamp, None, None, timestamp,
+                ))
+            else:
+                allowed = {
+                    "queued": {"running", "blocked"},
+                    "running": {"completed", "blocked"},
+                    "completed": set(),
+                    "blocked": set(),
+                }
+                if status != old["status"] and status not in allowed[old["status"]]:
+                    raise ConflictError(f"invalid liaison transition {old['status']} -> {status}")
+                started_at = old["started_at"] or (timestamp if status == "running" else None)
+                completed_at = old["completed_at"] or (timestamp if status in {"completed", "blocked"} else None)
+                db.execute("""UPDATE liaison_runs SET status=?,response_text=?,response_summary=?,
+                    approval_required=?,approval_summary=?,started_at=?,completed_at=?,updated_at=? WHERE id=?""", (
+                    status,
+                    str(data.get("response_text", old["response_text"])).strip(),
+                    str(data.get("response_summary", old["response_summary"])).strip(),
+                    int(bool(data.get("approval_required", old["approval_required"]))),
+                    str(data.get("approval_summary", old["approval_summary"])).strip(),
+                    started_at, completed_at, timestamp, run_id,
+                ))
+            db.commit()
+        return self.get_liaison(run_id)
+
+    def get_liaison(self, run_id):
+        with closing(self.connect()) as db:
+            item = rowdict(db.execute("SELECT * FROM liaison_runs WHERE id=?", (run_id,)).fetchone())
+            if not item:
+                raise KeyError(run_id)
+            item["approval_required"] = bool(item["approval_required"])
+            return item
+
+    def list_liaison(self, limit=100):
+        limit = max(1, min(int(limit), 500))
+        with closing(self.connect()) as db:
+            rows = db.execute("SELECT * FROM liaison_runs ORDER BY queued_at DESC LIMIT ?", (limit,)).fetchall()
+            items = []
+            for row in rows:
+                item = rowdict(row)
+                item["approval_required"] = bool(item["approval_required"])
+                items.append(item)
+            return items
 
     def _event(self, db, task_id, kind, actor, payload):
         db.execute("INSERT INTO events(task_id,type,actor,payload,created_at) VALUES(?,?,?,?,?)",
@@ -311,6 +396,16 @@ class ApiHandler(SimpleHTTPRequestHandler):
             return self._json(201, {"task": self.store.create_task(self._body(), actor)})
         if path == "/api/events" and method == "GET":
             qs = parse_qs(parsed.query); return self._json(200, {"events": self.store.events(qs.get("task_id", [None])[0], qs.get("limit", [100])[0])})
+        if path == "/api/liaison" and method == "GET":
+            qs = parse_qs(parsed.query); return self._json(200, {"runs": self.store.list_liaison(qs.get("limit", [100])[0])})
+        if path == "/api/liaison" and method == "POST":
+            return self._json(201, {"run": self.store.upsert_liaison(self._body())})
+        liaison_match = re.fullmatch(r"/api/liaison/([^/]+)", path)
+        if liaison_match:
+            if method == "GET": return self._json(200, {"run": self.store.get_liaison(liaison_match.group(1))})
+            if method in {"PATCH", "PUT"}:
+                data = self._body(); data["id"] = liaison_match.group(1)
+                return self._json(200, {"run": self.store.upsert_liaison(data)})
         match = re.fullmatch(r"/api/tasks/([^/]+)(/attempts)?", path)
         if match:
             task_id, attempts = match.groups()
@@ -327,7 +422,7 @@ class ApiHandler(SimpleHTTPRequestHandler):
                 self._json(404, {"error": "not found"})
         except ValidationError as exc: self._json(422, {"error": str(exc)})
         except ConflictError as exc: self._json(409, {"error": str(exc)})
-        except KeyError: self._json(404, {"error": "task not found"})
+        except KeyError: self._json(404, {"error": "not found"})
         except Exception as exc:
             self.log_error("unhandled API error: %s", exc); self._json(500, {"error": "internal error"})
 
